@@ -35,6 +35,10 @@ SCORE_THR = 0.5            # nguong diem manh (None = theo nanodet_meta.json)
 SCORE_LOW = 0.25           # nguong diem yeu: chi giu vat da biet
 NMS_IOU = None
 MAX_DET = 32               # alarm_core nhan toi da 32 doi tuong / khung
+# 6 doi tuong bao ho (dung ten nhan Roboflow), thu tu uu tien canh bao: cao -> thap
+CLASS_PRIORITY = ['human', 'medical cap', 'medical mask', 'goggles', 'gloves', 'protective suit']
+CLASS_DISPLAY = {'human': 'HUMAN', 'medical cap': 'MEDICAL CAP', 'medical mask': 'MEDICAL MASK',
+                 'goggles': 'GOGGLES', 'gloves': 'GLOVES', 'protective suit': 'PROTECTIVE SUIT'}
 # cau hinh alarm_core (CFG0..CFG3)
 LEARN_FRAMES = 16          # so khung AI de hoc nen (anh + vat nen)
 REF_MIN_HITS = 14          # vat nen gap >= 14/16 khung: on dinh
@@ -225,9 +229,15 @@ class AiWorker(threading.Thread):
         self.nms_iou = NMS_IOU if NMS_IOU is not None else meta.get('nms_iou', 0.6)
         names = meta.get('class_names') or ['lop%d' % i for i in range(meta['num_classes'])]
         self.names = names
-        self.texts = nh.label_texts(meta)                   # ma nhan -> chu hien thi
-        codes = meta.get('label_codes') or nh.label_table(names)[0]
+        # ma nhan (1 = uu tien cao nhat) va chu hien thi theo CLASS_PRIORITY / CLASS_DISPLAY
+        codes, texts = nh.label_table(names, CLASS_PRIORITY, CLASS_DISPLAY)
+        self.texts = {int(c): t for c, t in zip(codes, texts)}          # ma nhan -> chu hien thi
+        self.texts[int(meta.get('unk_code', nh.UNK_CODE))] = nh.UNK_TEXT
         self.codes = np.array(codes, np.int32)
+        known = [nh.norm_name(n) for n in CLASS_PRIORITY]
+        extra = [n for n in names if nh.norm_name(n) not in known]
+        if extra:
+            print('[CHU Y] Lop khong co trong CLASS_PRIORITY (xep sau cung): %s' % extra)
         self.cv = threading.Condition()
         self.frame = None
         self.stop_flag = False

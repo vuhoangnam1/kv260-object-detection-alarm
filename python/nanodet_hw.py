@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 import json
+import re
 import struct
 
 import numpy as np
@@ -418,31 +419,39 @@ UNK_CODE = 127
 UNK_TEXT = 'UNIDENTIFIED'
 MAX_NAMED = 126
 DISPLAY_ALIAS = {'person': 'HUMAN', 'people': 'HUMAN', 'human': 'HUMAN', 'mask': 'MEDICAL MASK',
-                 'medical_mask': 'MEDICAL MASK', 'face_mask': 'MEDICAL MASK'}
+                 'medical mask': 'MEDICAL MASK', 'face mask': 'MEDICAL MASK', 'cap': 'MEDICAL CAP',
+                 'medical cap': 'MEDICAL CAP', 'suit': 'PROTECTIVE SUIT', 'protective suit': 'PROTECTIVE SUIT'}
+# 6 doi tuong bao ho, thu tu uu tien mac dinh (cao -> thap)
+PPE_ORDER = ['human', 'medical cap', 'medical mask', 'goggles', 'gloves', 'protective suit']
+
+
+def norm_name(cls):
+    """Chuan hoa ten lop: chu thuong, '_' '-' va nhieu khoang trang -> 1 khoang trang."""
+    return re.sub(r'[\s_\-]+', ' ', cls.strip().lower())
 
 
 def display_name(cls):
-    n = cls.strip().lower()
-    return DISPLAY_ALIAS.get(n, n.replace('_', ' ').replace('-', ' ').upper())
+    n = norm_name(cls)
+    return DISPLAY_ALIAS.get(n, n.upper())
 
 
 def _rank(cls):
-    n = cls.strip().lower()
+    n = norm_name(cls)
     if n in ('person', 'people', 'human'):
         return 0
-    if 'mask' in n:
-        return 1
-    return 2
+    if n in PPE_ORDER:
+        return PPE_ORDER.index(n)
+    return len(PPE_ORDER)
 
 
 def label_table(class_names, priority=None, display=None):
     """Tra ve (ma_nhan[lop], ten_hien_thi[lop]) theo thu tu uu tien."""
     names = list(class_names)
     assert len(names) <= MAX_NAMED, 'toi da %d lop co ten' % MAX_NAMED
-    low = [n.strip().lower() for n in names]
+    low = [norm_name(n) for n in names]
     order = []
     for p in (priority or []):
-        p = p.strip().lower()
+        p = norm_name(p)
         if p in low and low.index(p) not in order:
             order.append(low.index(p))
     rest = [i for i in range(len(names)) if i not in order]
@@ -452,8 +461,8 @@ def label_table(class_names, priority=None, display=None):
     codes = [0] * len(names)
     for pos, i in enumerate(order):
         codes[i] = pos + 1
-    disp_over = {k.strip().lower(): v for k, v in (display or {}).items()}
-    texts = [disp_over.get(n.strip().lower(), display_name(n)) for n in names]
+    disp_over = {norm_name(k): v for k, v in (display or {}).items()}
+    texts = [disp_over.get(norm_name(n), display_name(n)) for n in names]
     return codes, texts
 
 
